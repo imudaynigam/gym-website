@@ -10,6 +10,7 @@ export default function LeadPopup() {
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isDismissed, setIsDismissed] = useState(false);
 
   // Form fields
   const [name, setName] = useState("");
@@ -18,39 +19,41 @@ export default function LeadPopup() {
   const [interest, setInterest] = useState("strength-training");
 
   useEffect(() => {
-    // Check if user has already seen or closed the popup during this session
-    const hasSeenPopup = localStorage.getItem("origin_lead_popup_dismissed");
-    if (hasSeenPopup === "true") return;
+    if (isDismissed || isSubmitted) return;
 
-    // 1. Time-Delayed Trigger (for mobile & general engagement)
-    const timer = setTimeout(() => {
-      setIsOpen(true);
-    }, delaySeconds * 1000);
+    let bottomTimer: NodeJS.Timeout | null = null;
 
-    // 2. Exit Intent Trigger (for desktop)
-    const handleMouseLeave = (e: MouseEvent) => {
-      // e.clientY < 0 checks if cursor moves out of the top boundary of window
-      if (e.clientY < 0) {
-        setIsOpen(true);
+    const handleScroll = () => {
+      // Check if user has scrolled to the absolute bottom (with 30px threshold)
+      const isBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 30;
+
+      if (isBottom) {
+        // Remove listener once bottom is hit to avoid multiple timers
+        window.removeEventListener("scroll", handleScroll);
+
+        // Wait for an adequate amount of time (2 seconds) before showing the popup
+        bottomTimer = setTimeout(() => {
+          setIsOpen(true);
+        }, 2000);
       }
     };
 
-    document.addEventListener("mouseleave", handleMouseLeave);
+    window.addEventListener("scroll", handleScroll);
 
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener("mouseleave", handleMouseLeave);
+      window.removeEventListener("scroll", handleScroll);
+      if (bottomTimer) clearTimeout(bottomTimer);
     };
-  }, [delaySeconds]);
+  }, [isDismissed, isSubmitted]);
 
   const handleDismiss = () => {
     setIsOpen(false);
-    localStorage.setItem("origin_lead_popup_dismissed", "true");
+    setIsDismissed(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !phone) return;
+    if (!name || !email) return;
 
     // Simulate lead tracking endpoint
     setTimeout(() => {
@@ -166,11 +169,10 @@ export default function LeadPopup() {
                       />
                     </div>
                     <div>
-                      <label htmlFor="lead-phone" className="text-white text-[10px] font-extrabold uppercase tracking-widest block mb-1.5">Phone Number</label>
+                      <label htmlFor="lead-phone" className="text-white text-[10px] font-extrabold uppercase tracking-widest block mb-1.5">Phone Number (Optional)</label>
                       <input
                         id="lead-phone"
                         type="tel"
-                        required
                         placeholder="+91 98765 43210"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
